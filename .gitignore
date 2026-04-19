@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Config — contains API keys, local paths
+config.json
+
+# Logs
+watcher.log
+
+# Trigger files
+trigger.json
+trigger_music.json
+fmod_ai_trigger.json
+fmod_ai_trigger_music.json
+
+# macOS
+.DS_Store
+._*
+.metadata_never_index
+
+# PyCharm
+.idea/
