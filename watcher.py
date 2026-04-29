@@ -6,6 +6,8 @@ import socket
 import threading
 import logging
 
+_path_lock = threading.Lock()
+
 from dsp import process_audio
 from providers import elevenlabs
 from providers import elevenlabs_music
@@ -59,19 +61,23 @@ def get_active_assets_path(config: dict):
 # ─────────────────────────────────────────────
 
 def build_output_path(assets_path: str, prompt: str, provider_name: str, ext: str = "wav") -> str:
-    clean = prompt.strip().lower()
-    clean = "".join(c if c.isalnum() or c == " " else "" for c in clean)
-    clean = "_".join(clean.split())[:40]
+    with _path_lock:
+        clean = prompt.strip().lower()
+        clean = "".join(c if c.isalnum() or c == " " else "" for c in clean)
+        clean = "_".join(clean.split())[:40]
 
-    base = f"{clean}_{provider_name}"
-    output_path = os.path.join(assets_path, f"{base}.{ext}")
+        base = f"{clean}_{provider_name}"
+        output_path = os.path.join(assets_path, f"{base}.{ext}")
 
-    counter = 1
-    while os.path.exists(output_path):
-        output_path = os.path.join(assets_path, f"{base}_{counter}.{ext}")
-        counter += 1
+        counter = 1
+        while os.path.exists(output_path):
+            output_path = os.path.join(assets_path, f"{base}_{counter}.{ext}")
+            counter += 1
 
-    return output_path
+        # Reserve the filename immediately so other threads don't claim it
+        open(output_path, "w").close()
+
+        return output_path
 
 
 def send_to_fmod(js_command: str, port: int):
@@ -103,7 +109,7 @@ def process_provider(provider_name: str, prompt: str, duration: float,
             log(f"[{provider_name}] Unknown provider, skipping")
             return
 
-        temp_path = os.path.join(assets_path, f"_temp_{provider_name}.wav")
+        temp_path = os.path.join(assets_path, f"_temp_{provider_name}_{threading.get_ident()}.wav")
         with open(temp_path, "wb") as f:
             f.write(audio_bytes)
 
@@ -178,10 +184,26 @@ def watch():
                 with open(trigger_path, "r") as f:
                     trigger = json.load(f)
 
-                prompt    = trigger.get("prompt", "")
-                duration  = float(trigger.get("duration", 2.0))
+                prompt = trigger.get("prompt", "")
+                duration = float(trigger.get("duration", 2.0))
                 make_mono = trigger.get("mono", False)
                 providers = trigger.get("providers", ["elevenlabs"])
+
+                # variations = 4
+                #
+                # log(f"Trigger [SFX]: '{prompt}' | {duration}s | mono={make_mono} | variations={variations}")
+                #
+                # os.remove(trigger_path)
+                #
+                # for provider_name in providers:
+                #     for i in range(variations):
+                #         t = threading.Thread(
+                #             target=process_provider,
+                #             args=(provider_name, prompt, duration,
+                #                   make_mono, assets_path,
+                #                   api_keys, fmod_port, normalize_db)
+                #         )
+                #         t.start()
 
                 log(f"Trigger [SFX]: '{prompt}' | {duration}s | mono={make_mono} | providers={providers}")
 
